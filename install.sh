@@ -25,7 +25,8 @@ main() {
   echo "You are currently running a Bash install script for Arch Linux."
   echo "Ensure this system is either a VM or a fresh install of Arch Linux before you decide to use it."
   echo "The decisions made for this script are primarily for an opinionated installation and configuration of a single boot Arch Linux install."
-  echo "It aims to be minimal and efficient, requiring minimal user input to "
+  echo "It aims to be minimal and efficient, requiring minimal user input where possible except for vital setup such as disk partitioning and formatting."
+  echo "You can quit out at most user prompts, or you could simply press Contrl + c"
 
   echo
   echo "Installation Options:"
@@ -161,10 +162,11 @@ set_timezone() {
   echo
 
   read -p "Is the current timezone '$current_timezone' correct? (y/N): " answer
-  case $answer in
-    [Yy]* ) break;;
-    * ) echo "Current timezone not correct, listing valid options";;
-  esac
+  if [ $answer = "Y" ] || [ $answer = "y" ]; then
+    break
+  else
+    echo "Current timezone not correct, listing valid options"
+  fi
 
   while true; do
     read -p "Do you want to see the list of timezones? (y/N): " answer
@@ -261,6 +263,13 @@ setup_disk_formatting() {
   # partitioning
   while true; do
     read -p "Enter the disk you want to partition (case sensitive): " selected_disk
+    echo "This step may be manual and daunting, but should be straight forward when you understand cfdisk and the general partition layout of a disk."
+    echo "A layout example looks like this:"
+    echo "- 1GB/1G EFI System Partition for bootloader."
+    echo "- Minimum 4GB/4G Swap Partition, if hibernation is required set it equal to the amount of memory you have."
+    echo "- The rest of the space can just be used for Linux partition space, you can split it however you want if data separation / organisation is needed."
+    echo "Make sure to remember selecting 'Write' before quitting out of cfdisk."
+
     in_list=$(lsblk -r -d | awk '{print $1}' | grep -Fxq $selected_disk && echo 1 || echo 0)
     if [ $in_list -eq 1 ]; then
       echo "Valid disk selected"
@@ -285,11 +294,11 @@ setup_disk_formatting() {
 
   # normal formatting
   while true; do
-    read -p "Enter the disk you want to partition (case sensitive): " selected_disk
+    read -p "Enter the partition you want to mount, indicated by the type 'part' (case sensitive): " selected_disk
     in_list=$(lsblk -r | awk '{print $1}' | grep -Fxq $selected_disk && echo 1 || echo 0)
 
     if [ $in_list -eq 1 ]; then
-      echo "Valid disk selected"
+      echo "Valid partition selected"
 
       while true; do
         echo
@@ -303,9 +312,9 @@ setup_disk_formatting() {
         read -p "Which file system do you want to format this partition into? " answer
         case $answer in
           [1]* ) mkfs.ext4 "/dev/$selected_disk"; break;;
-          [1]* ) mkfs.btrfs "/dev/$selected_disk"; break;;
-          [1]* ) mkswap "/dev/$selected_disk"; break;;
-          [1]* ) mkfs.fat -F 32 "/dev/$selected_disk"; break;;
+          [2]* ) mkfs.btrfs "/dev/$selected_disk"; break;;
+          [3]* ) mkswap "/dev/$selected_disk"; break;;
+          [4]* ) mkfs.fat -F 32 "/dev/$selected_disk"; break;;
           * ) echo "Invalid format, try again";;
         esac
       done
