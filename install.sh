@@ -33,11 +33,11 @@ main() {
   echo "1) Manual"
   echo "2) Auto"
   echo "3) Exit (No Install)"
-  read -p "Selection: " selection
+  read -p -r "Selection: " selection
 
   case $selection in
-    [1]* ) manual_setup; break;;
-    [2]* ) auto_setup; break;;
+    [1]* ) manual_setup; return;;
+    [2]* ) auto_setup; return;;
     * ) echo "Exiting installer"; return 0;;
   esac
 }
@@ -85,6 +85,10 @@ manual_setup() {
   all_complete=false
 
   while true; do
+    if [ "$disk_formatted" = "/" ] && [ "$internet_setup" = "/" ] && [ "$hostname_setup" = "/" ] && [ "$user_details_setup" = "/" ] && [ "$timezone_setup" = "/" ]; then
+      all_complete=true
+    fi
+
     echo "Initial Setup Options:"
     echo "1) Disk Formatting [$disk_formatted]"
     echo "2) Internet [$internet_setup]"
@@ -92,20 +96,19 @@ manual_setup() {
     echo "4) Timezone [$timezone_setup]"
     echo "5) User Details [$user_details_setup]"
     if [ $all_complete = true ]; then
-      echo "10) Proceed to system configuration" 
+      echo "6) Proceed to system configuration" 
     else
-      echo "10) Proceed to system configuration [Not Available]" 
+      echo "6) Proceed to system configuration [Not Available]" 
     fi
-    echo "99) Exit Installer"
 
-    read -p "Choose an option: " selection
+    read -pr "Choose an option (Control + c if you want to exit installer): " selection
     case $selection in
-      [1]* ) setup_disk_formatting && $disk_formatted="/";;
-      [2]* ) setup_internet && $internet_setup="/";;
-      [3]* ) setup_hostname && $hostname_setup="/";;
-      [4]* ) setup_timezone && $timezone_setup="/"; break;;
-      [5]* ) setup_user_details && $user_details_setup="/"; break;;
-      [10]* ) 
+      [1]* ) setup_disk_formatting && disk_formatted="/";;
+      [2]* ) setup_internet && internet_setup="/";;
+      [3]* ) setup_hostname && hostname_setup="/";;
+      [4]* ) setup_timezone && timezone_setup="/"; break;;
+      [5]* ) setup_user_details && user_details_setup="/"; break;;
+      [6]* ) 
           if [ $all_complete = true ]; then
             configure_pacman
             setup_root
@@ -114,7 +117,6 @@ manual_setup() {
           else 
             echo "Please complete the rest of the setup before continuing."
           fi ;;
-      [99]* ) echo "Exiting installer"; return 0;;
       * ) echo "Select appropriate option";;
     esac
   done
@@ -127,27 +129,29 @@ manual_setup() {
   all_complete=false
 
   while true; do
+    if [ "$locale_setup" = "/" ] && [ "$keymap_setup" = "/" ] && [ "$package_setup" = "/" ]; then
+      all_complete=true
+    fi
+
     echo "System Setup Options:"
     echo "1) Locale [$timezone_setup]"
     echo "2) Keymap [$keymap_setup]"
     echo "3) Package Setup [$package_setup]"
     if [ $all_complete = true ]; then
-      echo "10) Finish Installation" 
+      echo "4) Finish Installation" 
     else
-      echo "10) Finish Installation [Not Available]" 
+      echo "4) Finish Installation [Not Available]" 
     fi
-    echo "99) Exit Installer"
 
-    read -p "Choose an option: " selection
+    read -pr "Choose an option (Control + c if you want to exit installer): " selection
     case $selection in
-      [1]* ) setup_locale && $locale_setup="/"; break;;
-      [2]* ) setup_keymap && $keymap_setup="/"; break;;
-      [3]* ) setup_package_configs && $package_setup="/"; break;;
-      [10]* ) 
+      [1]* ) setup_locale && locale_setup="/"; break;;
+      [2]* ) setup_keymap && keymap_setup="/"; break;;
+      [3]* ) setup_package_configs && package_setup="/"; break;;
+      [4]* ) 
         generate_fstab
         echo "Installation complete, run reboot and boot into your install."
         ;;
-      [99]* ) echo "Exiting installer"; return 0;;
       * ) echo "Select appropriate option";;
     esac
   done
@@ -156,31 +160,31 @@ manual_setup() {
 # need to look into further, as proper way of setting up timezone requires a symlink to /usr/share/zoneinfo/* file into /etc/timezone, followed by hwclock --systohc command
 set_timezone() {
   timezones=$(timedatectl list-timezones)
-  current_zone=$(timedatectl | grep "Time zone" | awk -F ':' '{print $2}' | awk '{print $1}')
+  current_timezone=$(timedatectl | grep "Time zone" | awk -F ':' '{print $2}' | awk '{print $1}')
 
   echo "Timezone setting..."
   echo
 
-  read -p "Is the current timezone '$current_timezone' correct? (y/N): " answer
-  if [ $answer = "Y" ] || [ $answer = "y" ]; then
-    break
+  read -pr "Is the current timezone '$current_timezone' correct? (y/N): " answer
+  if [ "$answer" = "Y" ] || [ "$answer" = "y" ]; then
+    return
   else
     echo "Current timezone not correct, listing valid options"
   fi
 
   while true; do
-    read -p "Do you want to see the list of timezones? (y/N): " answer
-    if [ $answer = "y" ] || [ $answer = "Y" ]; then
+    read -pr "Do you want to see the list of timezones? (y/N): " answer
+    if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
       echo "Listing timezone options"
       echo "Use Up / Down arrows to scroll, press 'q' to exit"
       $timezones | less
     fi
 
-    read -p "Enter the desired timezone (case sensitive): " selected_timezone
-    in_list=$($timezones | grep -Fxq $selected_timezone && echo 1 || echo 0)
-    if [ $in_list -eq 1 ]; then
+    read -pr "Enter the desired timezone (case sensitive): " selected_timezone
+    in_list=$($timezones | grep -Fxq "$selected_timezone" && echo 1 || echo 0)
+    if [ "$in_list" -eq 1 ]; then
       echo "Valid timezone selected"
-      timedatectl set-timezone $selected_timezone
+      timedatectl set-timezone "$selected_timezone"
     fi
   done
 }
@@ -191,26 +195,27 @@ setup_keymap() {
   echo "Keymap setting..."
   echo
 
-  read -p "Is the current keymap '$current_keymap' correct? (y/N): " answer
-  case $answer in
-    [Yy]* ) break;;
-    * ) echo "Current keymap not correct, listing valid options";;
-  esac
+  read -pr "Is the current keymap '$current_keymap' correct? (y/N): " answer
+  if [ "$answer" = "Y" ] || [ "$answer" = "y" ]; then
+    return
+  else
+    echo "Current keymap not correct, listing valid options"
+  fi
 
   while true; do
-    read -p "Do you want to see the list of keymaps? (y/N): " answer
-    if [ $answer = "y" ] || [ $answer = "Y" ]; then
+    read -pr "Do you want to see the list of keymaps? (y/N): " answer
+    if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
       echo "Listing valid keymaps"
       echo "Use Up / Down arrows to scroll, press 'q' to exit"
       localectl list-keymaps | less
     fi
 
-    read -p "Enter the desired keymap (case sensitive): " selected_keymap
-    in_list=$(localectl list-keymaps | grep -Fxq $selected_keymap && echo 1 || echo 0)
-    if [ $in_list -eq 1 ]; then
+    read -pr "Enter the desired keymap (case sensitive): " selected_keymap
+    in_list=$(localectl list-keymaps | grep -Fxq "$selected_keymap" && echo 1 || echo 0)
+    if [ "$in_list" -eq 1 ]; then
       echo "Valid keymap selected"
       echo "KEYMAP=$selected_keymap" > /etc/vconsole.conf
-      localectl set-keymap $selected_keymap
+      localectl set-keymap "$selected_keymap"
     else
       echo "Invalid keymap entered, try again"
     fi
@@ -224,28 +229,28 @@ setup_locale() {
   echo "Locale setting..."
   echo
 
-  read -p "Is the current locale '$current_locale' correct? (y/N): " answer
+  read -pr "Is the current locale '$current_locale' correct? (y/N): " answer
   case $answer in
-    [Yy]* ) break;;
+    [Yy]* ) return ;;
     * ) echo "Current locale not correct, listing valid options";;
   esac
 
   while true; do
-    read -p "Do you want to see the list of locales? (y/N): " answer
-    if [ $answer = "y" ] || [ $answer = "Y" ]; then
+    read -pr "Do you want to see the list of locales? (y/N): " answer
+    if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
       echo "Listing locales options"
       echo "Use Up / Down arrows to scroll, press 'q' to exit"
       localectl list-locales | less
     fi
 
-    read -p "Enter the desired keymap (case sensitive): " selected_locale
-    in_list=$(localectl list-locales | grep -Fxq $selected_locale && echo 1 || echo 0)
-    if [ $in_list -eq 1 ]; then
+    read -pr "Enter the desired keymap (case sensitive): " selected_locale
+    in_list=$(localectl list-locales | grep -Fxq "$selected_locale" && echo 1 || echo 0)
+    if [ "$in_list" -eq 1 ]; then
       echo "Valid locale selected"
-      sed --in-place 's/#$selected_locale/$selected_locale/g' /etc/locale.gen
+      sed --in-place "s/#$selected_locale/$selected_locale/g" /etc/locale.gen
       locale-gen
       echo "LANG=$selected_locale" > /etc/locale.conf
-      localectl set-locale $selected_locale
+      localectl set-locale "$selected_locale"
     else
       echo "Invalid locale entered, try again"
     fi
@@ -262,7 +267,7 @@ setup_disk_formatting() {
   
   # partitioning
   while true; do
-    read -p "Enter the disk you want to partition (case sensitive): " selected_disk
+    read -pr "Enter the disk you want to partition (case sensitive): " selected_disk
     echo "This step may be manual and daunting, but should be straight forward when you understand cfdisk and the general partition layout of a disk."
     echo "A layout example looks like this:"
     echo "- 1GB/1G EFI System Partition for bootloader."
@@ -270,21 +275,21 @@ setup_disk_formatting() {
     echo "- The rest of the space can just be used for Linux partition space, you can split it however you want if data separation / organisation is needed."
     echo "Make sure to remember selecting 'Write' before quitting out of cfdisk."
 
-    in_list=$(lsblk -r -d | awk '{print $1}' | grep -Fxq $selected_disk && echo 1 || echo 0)
-    if [ $in_list -eq 1 ]; then
+    in_list=$(lsblk -r -d | awk '{print $1}' | grep -Fxq "$selected_disk" && echo 1 || echo 0)
+    if [ "$in_list" -eq 1 ]; then
       echo "Valid disk selected"
       echo "Opening cfdisk..."
       cfdisk "/dev/$selected_disk"
     else
       echo "Invalid disk entered, try again"
-      read -p "Would you like to see all your disks again? (y/N): " answer
-      if [ $answer = "y" ] || [ $answer = "Y" ]; then
+      read -pr "Would you like to see all your disks again? (y/N): " answer
+      if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
         lsblk -d
       fi
     fi
 
-    read -p "Have you finished partitioning your disk (y/N)? " answer
-    if [ $answer = "y" ] || [ $answer = "Y" ]; then
+    read -pr "Have you finished partitioning your disk (y/N)? " answer
+    if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
       break;
     fi
   done
@@ -294,10 +299,10 @@ setup_disk_formatting() {
 
   # normal formatting
   while true; do
-    read -p "Enter the partition you want to mount, indicated by the type 'part' (case sensitive): " selected_disk
-    in_list=$(lsblk -r | awk '{print $1}' | grep -Fxq $selected_disk && echo 1 || echo 0)
+    read -pr "Enter the partition you want to mount, indicated by the type 'part' (case sensitive): " selected_disk
+    in_list=$(lsblk -r | awk '{print $1}' | grep -Fxq "$selected_disk" && echo 1 || echo 0)
 
-    if [ $in_list -eq 1 ]; then
+    if [ "$in_list" -eq 1 ]; then
       echo "Valid partition selected"
 
       while true; do
@@ -309,7 +314,7 @@ setup_disk_formatting() {
         echo "4) Fat32"
         echo
 
-        read -p "Which file system do you want to format this partition into? " answer
+        read -pr "Which file system do you want to format this partition into? " answer
         case $answer in
           [1]* ) mkfs.ext4 "/dev/$selected_disk"; break;;
           [2]* ) mkfs.btrfs "/dev/$selected_disk"; break;;
@@ -320,8 +325,8 @@ setup_disk_formatting() {
       done
     else
       echo "Invalid disk entered, try again"
-      read -p "Would you like to see all your disks and partitions again? (y/N): " answer
-      if [ $answer = "y" ] || [ $answer = "Y" ]; then
+      read -pr "Would you like to see all your disks and partitions again? (y/N): " answer
+      if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
         lsblk
       fi
     fi
@@ -329,8 +334,8 @@ setup_disk_formatting() {
     echo "Current partitions made to disks"
     lsblk
 
-    read -p "Have you finished formatting your disks (y/N)? " answer
-    if [ $answer = "y" ] || [ $answer = "Y" ]; then
+    read -pr "Have you finished formatting your disks (y/N)? " answer
+    if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
       break;
     fi
   done
@@ -340,20 +345,20 @@ setup_disk_formatting() {
   formatted_partitions="$(lsblk -o +FSTYPE,PATH -r -i -n)"
 
   # 6 = type, 8 = fstype, 9 = path
-  for partition in "$formatted_partitions"; do
-    itemtype=$($partition | awk -F '[ ]' '{print $6}')
-    fstype=$($partition | awk -F '[ ]' '{print $8}')
-    path=$($partition | awk -F '[ ]' '{print $9}')
+  for partition in $formatted_partitions; do
+    itemtype=$(echo "$partition" | awk -F '[ ]' '{print $6}')
+    fstype=$(echo "$partition" | awk -F '[ ]' '{print $8}')
+    path=$(echo "$partition" | awk -F '[ ]' '{print $9}')
 
     # will assume any vfat partitions are meant for the bootloader
-    if [ $itemtype = 'part' ] || [ $itemtype = 'crypt' ]; then
-      if [ $fstype = 'vfat' ] || [ $fstype = 'ext4' ] || [ $fstype = 'btrfs' ]; then
-        mount $path /mnt
-      elif [ $fstype = 'vfat' ]; then
+    if [ "$itemtype" = 'part' ] || [ "$itemtype" = 'crypt' ]; then
+      if [ "$fstype" = 'vfat' ] || [ "$fstype" = 'ext4' ] || [ "$fstype" = 'btrfs' ]; then
+        mount "$path" /mnt
+      elif [ "$fstype" = 'vfat' ]; then
         mkdir /mnt/boot
-        mount $path /mnt/boot
-      elif [ $fstype = 'swap' ]; then
-        swapon $path /mnt
+        mount "$path" /mnt/boot
+      elif [ "$fstype" = 'swap' ]; then
+        swapon "$path" /mnt
       fi
     fi
   done
@@ -367,12 +372,12 @@ configure_pacman() {
 
   # first, adjust parallel downloads to make full use of devices thread count
   # should speed up download speed, assuming internet is also fast
-  sed --in-place 's/ParallelDownloads*/ParallelDownloads = $thread_count/g' /etc/pacman.conf
-  sed --in-place 's/#CheckSpace/CheckSpace/g' /etc/pacman.conf
-  sed --in-place 's/#DownloadUser = alpm/DownloadUser = alpm/g' /etc/pacman.conf
-  sed --in-place 's/#VerbosePkgLists/VerbosePkgLists/g' /etc/pacman.conf
-  sed --in-place 's/#Color/Color/g' /etc/pacman.conf
-  sed '/Color/a ILoveCandy' /etc/pacman.conf
+  sed --in-place "s/ParallelDownloads*/ParallelDownloads = $thread_count/g" /etc/pacman.conf
+  sed --in-place "s/#CheckSpace/CheckSpace/g" /etc/pacman.conf
+  sed --in-place "s/#DownloadUser = alpm/DownloadUser = alpm/g" /etc/pacman.conf
+  sed --in-place "s/#VerbosePkgLists/VerbosePkgLists/g" /etc/pacman.conf
+  sed --in-place "s/#Color/Color/g" /etc/pacman.conf
+  sed "/Color/a ILoveCandy" /etc/pacman.conf
 }
 
 # User Input Required
@@ -381,13 +386,13 @@ setup_package_configs() {
   # pacstrapping necessary packages to install
   echo "Package installation and config setup"
 
-  read -p "Do you want to enable AUR packages? (Y/n): " answer
-  if [ $answer != "N" ] || [ $answer != "n" ]; then
+  read -pr "Do you want to enable AUR packages? (Y/n): " answer
+  if [ "$answer" = "N" ] || [ "$answer" = "n" ]; then
     sed --in-place 's/#[multilib]\n#Include = /etc/pacman.conf/[multilib]\nInclude = /mnt/etc/pacman.conf/g'
 
     # my chosen AUR helper is Paru, but can be changed post install
     git clone https://aur.archlinux.org/paru.git
-    cd paru
+    cd paru || exit
     makepkg -si
     cd ../
     rm -rf paru
@@ -406,11 +411,11 @@ setup_root() {
 # requires chroot into arch install first
 setup_hostname() {
   while true; do
-    read -p "Enter a system hostname: " hostname
+    read -pr "Enter a system hostname: " hostname
 
-    read -p "Are you happy with the hostname $hostname? (y/N) " answer
-    if [ $answer = "y" ] || [ $answer = "Y" ]; then
-      echo $hostname > /etc/hostname
+    read -pr "Are you happy with the hostname $hostname? (y/N) " answer
+    if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
+      echo "$hostname" > /etc/hostname
     fi
   done
 }
@@ -425,34 +430,32 @@ setup_user_details() {
   echo "Setting Sudoers details"
   echo "Be very cafeful when modifying this file" 
   echo "Look for the line that contains '%wheel ALL=(ALL:ALL) ALL' and remove the '#' at the front."
-  read -p "Use Vim or Nano to edit this file? (1: Nano (default) | 2: Vim)" answer
-  if [ $answer -eq 2 ]; then
+  read -pr "Use Vim or Nano to edit this file? (1: Nano (default) | 2: Vim)" answer
+  if [ "$answer" -eq 2 ]; then
     visudo
   else
     EDITOR=nano visudo
   fi
 
-  while true; do
-    echo "Setting root user password"
-    passwd
-  done
+  echo "Setting root user password"
+  passwd
 
   while true; do
     echo "Setting username and password"
 
-    read -p "Enter a username: " username
+    read -pr "Enter a username: " username
 
-    read -p "Are you happy with the username $username? (y/N) " answer
-    if [ $answer = "y" ] || [ $answer = "Y" ]; then
-      useradd -m -G wheel -s /bin/zsh $username
+    read -pr "Are you happy with the username $username? (y/N) " answer
+    if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
+      useradd -m -G wheel -s /bin/zsh "$username"
 
       while true; do
-        read -p "Do you want to set a password? (y/N) " answer
-        if [ $answer = "y" ] || [ $answer = "Y" ]; then
+        read -pr "Do you want to set a password? (y/N) " answer
+        if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
           echo "No password set for user: $username"
           break
         else
-          passwd $username
+          passwd "$username"
         fi
       done
     fi
