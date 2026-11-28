@@ -337,13 +337,13 @@ setup_disk_formatting() {
 
   echo "Mounting partitions"
   # mounting formatted drives
-  formatted_partitions=$(lsblk -o +FSTYPE,PATH -r -i -n)
+  formatted_partitions="$(lsblk -o +FSTYPE,PATH -r -i -n)"
 
   # 6 = type, 8 = fstype, 9 = path
-  for partition in $formatted_partitions; do
-    itemtype=$(formatted_partitions | awk -F '[ ]' '{print $6}')
-    fstype=$(formatted_partitions | awk -F '[ ]' '{print $8}')
-    path=$(formatted_partitions | awk -F '[ ]' '{print $9}')
+  for partition in "$formatted_partitions"; do
+    itemtype=$($partition | awk -F '[ ]' '{print $6}')
+    fstype=$($partition | awk -F '[ ]' '{print $8}')
+    path=$($partition | awk -F '[ ]' '{print $9}')
 
     # will assume any vfat partitions are meant for the bootloader
     if [ $itemtype = 'part' ] || [ $itemtype = 'crypt' ]; then
