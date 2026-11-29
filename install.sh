@@ -5,7 +5,7 @@
 #
 # You are currently running a Bash install script for Arch Linux.
 #
-# Ensure this script is ran on either a VM or a fresh install of Arch Linux before you decide to use it.
+# Ensure this script used on either a VM or a fresh install of Arch Linux before you decide to use it.
 #
 # The decisions made for this script are primarily for an opinionated installation and configuration of a single boot Arch Linux install.
 #
@@ -34,7 +34,7 @@ main() {
   echo "2) Auto"
   echo "3) Exit (No Install)"
 
-  read -pr "Selection: " selection
+  read -p "Selection: " -r selection
   case $selection in
     [1]* ) manual_setup; return;;
     [2]* ) auto_setup; return;;
@@ -97,7 +97,7 @@ manual_setup() {
       echo "3) Proceed to system configuration [Not Available]" 
     fi
 
-    read -pr "Choose an option (Control + c if you want to exit installer): " selection
+    read -p "Choose an option (Control + c if you want to exit installer): " -r selection
     case $selection in
       [1]* ) setup_disk_formatting && disk_formatted="/";;
       [2]* ) setup_internet && internet_setup="/";;
@@ -143,7 +143,7 @@ manual_setup() {
       echo "7) Finish Installation [Not Available]" 
     fi
 
-    read -pr "Choose an option (Control + c if you want to exit installer): " selection
+    read -p "Choose an option (Control + c if you want to exit installer): " -r selection
     case $selection in
       [1]* ) setup_locale && locale_setup="/";;
       [2]* ) setup_keymap && keymap_setup="/";;
@@ -174,7 +174,7 @@ setup_timezone() {
   echo "Timezone setting..."
   echo
 
-  read -pr "Is the current timezone '$current_timezone' correct? (y/N): " answer
+  read -p "Is the current timezone '$current_timezone' correct? (y/N): " -r answer
   if [ "$answer" = "Y" ] || [ "$answer" = "y" ]; then
     return
   else
@@ -182,14 +182,14 @@ setup_timezone() {
   fi
 
   while true; do
-    read -pr "Do you want to see the list of timezones? (y/N): " answer
+    read -p "Do you want to see the list of timezones? (y/N): " -r answer
     if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
       echo "Listing timezone options"
       echo "Use Up / Down arrows to scroll, press 'q' to exit"
       timedatectl list-timezones | less
     fi
 
-    read -pr "Enter the desired timezone (case sensitive): " selected_timezone
+    read -p "Enter the desired timezone (case sensitive): " -r selected_timezone
     in_list=$(timedatectl list-timezones | grep -Fxq "$selected_timezone" && echo 1 || echo 0)
     if [ "$in_list" -eq 1 ]; then
       echo "Valid timezone selected"
@@ -197,7 +197,7 @@ setup_timezone() {
     fi
 
     current_timezone=$(timedatectl | grep "Time zone" | awk -F ':' '{print $2}' | awk '{print $1}')
-    read -pr "Is the current timezone '$current_timezone' correct? (y/N): " answer
+    read -p "Is the current timezone '$current_timezone' correct? (y/N): " -r answer
     if [ "$answer" = "Y" ] || [ "$answer" = "y" ]; then
       break
     fi
@@ -210,7 +210,7 @@ setup_keymap() {
   echo "Keymap setting..."
   echo
 
-  read -pr "Is the current keymap '$current_keymap' correct? (y/N): " answer
+  read -p "Is the current keymap '$current_keymap' correct? (y/N): " -r answer
   if [ "$answer" = "Y" ] || [ "$answer" = "y" ]; then
     return
   else
@@ -218,14 +218,14 @@ setup_keymap() {
   fi
 
   while true; do
-    read -pr "Do you want to see the list of keymaps? (y/N): " answer
+    read -p "Do you want to see the list of keymaps? (y/N): " -r answer
     if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
       echo "Listing valid keymaps"
       echo "Use Up / Down arrows to scroll, press 'q' to exit"
       localectl list-keymaps | less
     fi
 
-    read -pr "Enter the desired keymap (case sensitive): " selected_keymap
+    read -p "Enter the desired keymap (case sensitive): " -r selected_keymap
     in_list=$(localectl list-keymaps | grep -Fxq "$selected_keymap" && echo 1 || echo 0)
     if [ "$in_list" -eq 1 ]; then
       echo "Valid keymap selected"
@@ -236,7 +236,7 @@ setup_keymap() {
     fi
 
     current_keymap=$(localectl | grep "VC Keymap" | awk -F ': ' '{print $2}')
-    read -pr "Is the current keymap '$current_keymap' correct? (y/N): " answer
+    read -p "Is the current keymap '$current_keymap' correct? (y/N): " -r answer
     if [ "$answer" = "Y" ] || [ "$answer" = "y" ]; then
       return
     fi
@@ -250,20 +250,20 @@ setup_locale() {
   echo "Locale setting..."
   echo
 
-  read -pr "Is the current locale '$current_locale' correct? (y/N): " answer
+  read -p "Is the current locale '$current_locale' correct? (y/N): " -r answer
   if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
     return
   fi
 
   while true; do
-    read -pr "Do you want to see the list of locales? (y/N): " answer
+    read -p "Do you want to see the list of locales? (y/N): " -r answer
     if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
       echo "Listing locales options"
       echo "Use Up / Down arrows to scroll, press 'q' to exit"
       localectl list-locales | less
     fi
 
-    read -pr "Enter the desired locale (case sensitive): " selected_locale
+    read -p "Enter the desired locale (case sensitive): " -r selected_locale
     in_list=$(localectl list-locales | grep -Fxq "$selected_locale" && echo 1 || echo 0)
     if [ "$in_list" -eq 1 ]; then
       echo "Valid locale selected"
@@ -276,7 +276,7 @@ setup_locale() {
     fi
 
     current_locale=$(localectl | grep "System Locale" | awk -F ': ' '{print $2}')
-    read -pr "Is the current locale '$current_locale' correct? (y/N): " answer
+    read -p "Is the current locale '$current_locale' correct? (y/N): " -r answer
     if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
       return
     fi
@@ -293,7 +293,7 @@ setup_disk_formatting() {
   
   # partitioning
   while true; do
-    read -pr "Enter the disk you want to partition (case sensitive): " selected_disk
+    read -p "Enter the disk you want to partition (case sensitive): " -r selected_disk
     echo "This step may be manual and daunting, but should be straight forward when you understand cfdisk and the general partition layout of a disk."
     echo "A layout example looks like this:"
     echo "- 1GB/1G EFI System Partition for bootloader."
@@ -308,13 +308,13 @@ setup_disk_formatting() {
       cfdisk "/dev/$selected_disk"
     else
       echo "Invalid disk entered, try again"
-      read -pr "Would you like to see all your disks again? (y/N): " answer
+      read -p "Would you like to see all your disks again? (y/N): " -r answer
       if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
         lsblk -d
       fi
     fi
 
-    read -pr "Have you finished partitioning your disk (y/N)? " answer
+    read -p "Have you finished partitioning your disk (y/N)? " -r answer
     if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
       break;
     fi
@@ -325,7 +325,7 @@ setup_disk_formatting() {
 
   # normal formatting
   while true; do
-    read -pr "Enter the partition you want to mount, indicated by the type 'part' (case sensitive): " selected_disk
+    read -p "Enter the partition you want to mount, indicated by the type 'part' (case sensitive): " -r selected_disk
     in_list=$(lsblk -r | awk '{print $1}' | grep -Fxq "$selected_disk" && echo 1 || echo 0)
 
     if [ "$in_list" -eq 1 ]; then
@@ -340,7 +340,7 @@ setup_disk_formatting() {
         echo "4) Fat32"
         echo
 
-        read -pr "Which file system do you want to format this partition into? " answer
+        read -p "Which file system do you want to format this partition into? " -r answer
         case $answer in
           [1]* ) mkfs.ext4 "/dev/$selected_disk"; break;;
           [2]* ) mkfs.btrfs "/dev/$selected_disk"; break;;
@@ -351,7 +351,7 @@ setup_disk_formatting() {
       done
     else
       echo "Invalid disk entered, try again"
-      read -pr "Would you like to see all your disks and partitions again? (y/N): " answer
+      read -p "Would you like to see all your disks and partitions again? (y/N): " -r answer
       if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
         lsblk
       fi
@@ -360,7 +360,7 @@ setup_disk_formatting() {
     echo "Current partitions made to disks"
     lsblk
 
-    read -pr "Have you finished formatting your disks (y/N)? " answer
+    read -p "Have you finished formatting your disks (y/N)? " -r answer
     if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
       break;
     fi
@@ -413,7 +413,7 @@ setup_package_configs() {
   # pacstrapping necessary packages to install
   echo "Package installation and config setup"
 
-  read -pr "Do you want to enable AUR packages? (Y/n): " answer
+  read -p "Do you want to enable AUR packages? (Y/n): " -r answer
   if [ "$answer" != "N" ] && [ "$answer" != "n" ]; then
     sed -i 's/^#\[multilib\]/[multilib]/; s|^#Include = /etc/pacman\.conf|Include = /etc/pacman.conf|' /mnt/etc/pacman.conf
 
@@ -438,9 +438,9 @@ setup_root() {
 # requires arch-chroot into arch install first
 setup_hostname() {
   while true; do
-    read -pr "Enter a system hostname: " hostname
+    read -p "Enter a system hostname: " -r hostname
 
-    read -pr "Are you happy with the hostname $hostname? (y/N) " answer
+    read -p "Are you happy with the hostname $hostname? (y/N) " -r answer
     if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
       echo "$hostname" > /mnt/etc/hostname
       break
@@ -458,7 +458,7 @@ setup_user_details() {
   echo "Setting Sudoers details"
   echo "Be very careful when modifying this file" 
   echo "Look for the line that contains '%wheel ALL=(ALL:ALL) ALL' and remove the '#' at the front."
-  read -pr "Use Vim or Nano to edit this file? (1: Nano (default) | 2: Vim)" answer
+  read -p "Use Vim or Nano to edit this file? (1: Nano (default) | 2: Vim)" -r answer
   if [ "$answer" = "2" ]; then
     arch-chroot /mnt visudo
   else
@@ -471,13 +471,13 @@ setup_user_details() {
   while true; do
     echo "Setting username and password"
 
-    read -pr "Enter a username: " username
+    read -p "Enter a username: " -r username
 
-    read -pr "Are you happy with the username $username? (y/N) " answer
+    read -p "Are you happy with the username $username? (y/N) " -r answer
     if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
       arch-chroot /mnt useradd -m -G wheel -s /usr/bin/zsh "$username"
 
-      read -pr "Do you want to set a password? (y/N) " answer
+      read -p "Do you want to set a password? (y/N) " -r answer
       if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
         arch-chroot /mnt passwd "$username"
       else
