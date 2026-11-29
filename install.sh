@@ -54,8 +54,8 @@ auto_setup() {
   setup_internet
 
   setup_root
-  arch-chroot /mnt
-  cd /mnt || exit
+
+  # everything after this is ran into arch-chroot
   configure_pacman
 
   # system configuration
@@ -68,8 +68,6 @@ auto_setup() {
   generate_fstab
 
   arch-chroot /mnt systemctl enable NetworkManager
-
-  cd ../ || exit
 }
 
 manual_setup() {
@@ -104,8 +102,6 @@ manual_setup() {
       [3]* ) 
           if [ $all_complete = true ]; then
             setup_root
-            arch-chroot /mnt
-            cd /mnt || exit
             configure_pacman
             break
           else 
@@ -380,8 +376,7 @@ setup_disk_formatting() {
       if [ "$fstype" = 'ext4' ] || [ "$fstype" = 'btrfs' ]; then
         mount "$path" /mnt
       elif [ "$fstype" = 'vfat' ]; then
-        mkdir -p /mnt/boot
-        mount "$path" /mnt/boot
+        mount --mkdir "$path" /mnt/boot
       elif [ "$fstype" = 'swap' ]; then
         swapon "$path" /mnt
       elif [ "$fstype" = 'crypto_LUKS' ]; then
