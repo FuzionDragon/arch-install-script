@@ -61,13 +61,12 @@ auto_setup() {
   # system configuration
   echo "TwoFace" > /mnt/etc/hostname
   setup_user_details
-  setup_package_configs
   arch-chroot /mnt localectl set-keymap uk
   arch-chroot /mnt localectl set-locale LANG=en_GB.utf-8
   arch-chroot /mnt timedatectl set-timezone Etc/GMT
   generate_fstab
 
-  arch-chroot /mnt systemctl enable NetworkManager
+#  arch-chroot /mnt systemctl enable NetworkManager
 }
 
 manual_setup() {
@@ -114,7 +113,6 @@ manual_setup() {
   # Post Root Setup
   locale_setup=" "
   keymap_setup=" "
-  package_setup=" "
   hostname_setup=" "
   user_details_setup=" "
   timezone_setup=" "
@@ -122,14 +120,13 @@ manual_setup() {
   all_complete=false
 
   while true; do
-    if [ "$locale_setup" = "/" ] && [ "$keymap_setup" = "/" ] && [ "$package_setup" = "/" ] && [ "$user_details_setup" = "/" ] && [ "$hostname_setup" = "/" ] && [ "$timezone_setup" = "/" ]; then
+    if [ "$locale_setup" = "/" ] && [ "$keymap_setup" = "/" ] && [ "$user_details_setup" = "/" ] && [ "$hostname_setup" = "/" ] && [ "$timezone_setup" = "/" ]; then
       all_complete=true
     fi
 
     echo "System Setup Options:"
     echo "1) Locale [$locale_setup]"
     echo "2) Keymap [$keymap_setup]"
-    echo "3) Package Setup [$package_setup]"
     echo "4) Hostname [$hostname_setup]"
     echo "5) User Details [$user_details_setup]"
     echo "6) Timezone [$timezone_setup]"
@@ -143,14 +140,13 @@ manual_setup() {
     case $selection in
       [1]* ) setup_locale && locale_setup="/";;
       [2]* ) setup_keymap && keymap_setup="/";;
-      [3]* ) setup_package_configs && package_setup="/";;
-      [4]* ) setup_hostname && hostname_setup="/";;
-      [5]* ) setup_user_details && user_details_setup="/";;
-      [6]* ) setup_timezone && timezone_setup="/";;
-      [7]* ) 
+      [3]* ) setup_hostname && hostname_setup="/";;
+      [4]* ) setup_user_details && user_details_setup="/";;
+      [5]* ) setup_timezone && timezone_setup="/";;
+      [6]* ) 
         if [ $all_complete = true ]; then
           generate_fstab
-          arch-chroot /mnt systemctl enable NetworkManager
+#          arch-chroot /mnt systemctl enable NetworkManager
           echo "Installation complete, run reboot and boot into your install."
           cd ../ || exit
           break
@@ -400,25 +396,6 @@ configure_pacman() {
   sed -i "s/#VerbosePkgLists/VerbosePkgLists/g" /mnt/etc/pacman.conf
   sed -i "s/#Color/Color/g" /mnt/etc/pacman.conf
   sed -i "/Color/a ILoveCandy" /mnt/etc/pacman.conf
-}
-
-# User Input Required
-# requires arch-chroot into arch install first
-setup_package_configs() {
-  # pacstrapping necessary packages to install
-  echo "Package installation and config setup"
-
-  read -p "Do you want to enable AUR packages? (Y/n): " -r answer
-  if [ "$answer" != "N" ] && [ "$answer" != "n" ]; then
-    sed -i 's/^#\[multilib\]/[multilib]/; s|^#Include = /etc/pacman\.conf|Include = /etc/pacman.conf|' /mnt/etc/pacman.conf
-
-    # my chosen AUR helper is Paru, but can be changed post install
-    cd /tmp || exit
-    git clone https://aur.archlinux.org/paru.git
-    cd paru || exit
-    makepkg -si
-    cd - || exit
-  fi
 }
 
 generate_fstab() {
