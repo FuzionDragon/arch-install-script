@@ -10,6 +10,12 @@ Install the script using the following curl command:
 $ curl -fsSL https://raw.githubusercontent.com/FuzionDragon/arch-install-script/main/install.sh -o install.sh
 ```
 
+Then to run the script after verifying the contents, run:
+
+```
+$ bash install.sh
+```
+
 **Ensure that the contents of the script are read and verified first before running**
 
 If you want to run the script directly instead of installing it first, run the following:

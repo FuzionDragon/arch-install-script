@@ -5,7 +5,7 @@
 #
 # You are currently running a Bash install script for Arch Linux.
 #
-# Ensure this script in ran on either a VM or a fresh install of Arch Linux before you decide to use it.
+# Ensure this script is ran on either a VM or a fresh install of Arch Linux before you decide to use it.
 #
 # The decisions made for this script are primarily for an opinionated installation and configuration of a single boot Arch Linux install.
 #
@@ -15,7 +15,7 @@
 #
 #
 # Checklist (based on Arch wiki guide)
-# - Encyption Option (Disk formatting option)
+# - Encryption Option (Disk formatting option)
 # - Bootloader (probably just Grub)
 #
 # After the last step, reboot. From there, the user can run the config setup script (or run it from here as an option)
@@ -26,15 +26,15 @@ main() {
   echo "Ensure this system is either a VM or a fresh install of Arch Linux before you decide to use it."
   echo "The decisions made for this script are primarily for an opinionated installation and configuration of a single boot Arch Linux install."
   echo "It aims to be minimal and efficient, requiring minimal user input where possible except for vital setup such as disk partitioning and formatting."
-  echo "You can quit out at most user prompts, or you could simply press Contrl + c"
+  echo "You can quit out at most user prompts, or you could simply press Control + c"
 
   echo
   echo "Installation Options:"
   echo "1) Manual"
   echo "2) Auto"
   echo "3) Exit (No Install)"
-  read -p -r "Selection: " selection
 
+  read -pr "Selection: " selection
   case $selection in
     [1]* ) manual_setup; return;;
     [2]* ) auto_setup; return;;
@@ -51,23 +51,25 @@ main() {
 auto_setup() {
   # pre root setup
   setup_disk_formatting
-
-  echo "TwoFace" > /etc/hostname
-
-  timedatectl set-timezone Etc/GMT
-  setup_user_details
   setup_internet
 
+  setup_root
+  arch-chroot /mnt
+  cd /mnt || exit
   configure_pacman
 
-  setup_root
-  chroot /mnt
-
   # system configuration
+  echo "TwoFace" > /mnt/etc/hostname
+  setup_user_details
   setup_package_configs
-  localectl set-keymap uk
-  localectl set-locale LANG=en_GB.utf-8
+  arch-chroot /mnt localectl set-keymap uk
+  arch-chroot /mnt localectl set-locale LANG=en_GB.utf-8
+  arch-chroot /mnt timedatectl set-timezone Etc/GMT
   generate_fstab
+
+  arch-chroot /mnt systemctl enable NetworkManager
+
+  cd ../ || exit
 }
 
 manual_setup() {
@@ -78,41 +80,33 @@ manual_setup() {
   # Pre Root Setup
   disk_formatted=" "
   internet_setup=" "
-  hostname_setup=" "
-  user_details_setup=" "
-  timezone_setup=" "
 
   all_complete=false
 
   while true; do
-    if [ "$disk_formatted" = "/" ] && [ "$internet_setup" = "/" ] && [ "$hostname_setup" = "/" ] && [ "$user_details_setup" = "/" ] && [ "$timezone_setup" = "/" ]; then
+    if [ "$disk_formatted" = "/" ] && [ "$internet_setup" = "/" ]; then
       all_complete=true
     fi
 
     echo "Initial Setup Options:"
     echo "1) Disk Formatting [$disk_formatted]"
     echo "2) Internet [$internet_setup]"
-    echo "3) Hostname [$hostname_setup]"
-    echo "4) Timezone [$timezone_setup]"
-    echo "5) User Details [$user_details_setup]"
     if [ $all_complete = true ]; then
-      echo "6) Proceed to system configuration" 
+      echo "3) Proceed to system configuration" 
     else
-      echo "6) Proceed to system configuration [Not Available]" 
+      echo "3) Proceed to system configuration [Not Available]" 
     fi
 
     read -pr "Choose an option (Control + c if you want to exit installer): " selection
     case $selection in
       [1]* ) setup_disk_formatting && disk_formatted="/";;
       [2]* ) setup_internet && internet_setup="/";;
-      [3]* ) setup_hostname && hostname_setup="/";;
-      [4]* ) setup_timezone && timezone_setup="/"; break;;
-      [5]* ) setup_user_details && user_details_setup="/"; break;;
-      [6]* ) 
+      [3]* ) 
           if [ $all_complete = true ]; then
-            configure_pacman
             setup_root
-            chroot /mnt
+            arch-chroot /mnt
+            cd /mnt || exit
+            configure_pacman
             break
           else 
             echo "Please complete the rest of the setup before continuing."
@@ -125,32 +119,48 @@ manual_setup() {
   locale_setup=" "
   keymap_setup=" "
   package_setup=" "
+  hostname_setup=" "
+  user_details_setup=" "
+  timezone_setup=" "
 
   all_complete=false
 
   while true; do
-    if [ "$locale_setup" = "/" ] && [ "$keymap_setup" = "/" ] && [ "$package_setup" = "/" ]; then
+    if [ "$locale_setup" = "/" ] && [ "$keymap_setup" = "/" ] && [ "$package_setup" = "/" ] && [ "$user_details_setup" = "/" ] && [ "$hostname_setup" = "/" ] && [ "$timezone_setup" = "/" ]; then
       all_complete=true
     fi
 
     echo "System Setup Options:"
-    echo "1) Locale [$timezone_setup]"
+    echo "1) Locale [$locale_setup]"
     echo "2) Keymap [$keymap_setup]"
     echo "3) Package Setup [$package_setup]"
+    echo "4) Hostname [$hostname_setup]"
+    echo "5) User Details [$user_details_setup]"
+    echo "6) Timezone [$timezone_setup]"
     if [ $all_complete = true ]; then
-      echo "4) Finish Installation" 
+      echo "7) Finish Installation" 
     else
-      echo "4) Finish Installation [Not Available]" 
+      echo "7) Finish Installation [Not Available]" 
     fi
 
     read -pr "Choose an option (Control + c if you want to exit installer): " selection
     case $selection in
-      [1]* ) setup_locale && locale_setup="/"; break;;
-      [2]* ) setup_keymap && keymap_setup="/"; break;;
-      [3]* ) setup_package_configs && package_setup="/"; break;;
-      [4]* ) 
-        generate_fstab
-        echo "Installation complete, run reboot and boot into your install."
+      [1]* ) setup_locale && locale_setup="/";;
+      [2]* ) setup_keymap && keymap_setup="/";;
+      [3]* ) setup_package_configs && package_setup="/";;
+      [4]* ) setup_hostname && hostname_setup="/";;
+      [5]* ) setup_user_details && user_details_setup="/";;
+      [6]* ) setup_timezone && timezone_setup="/";;
+      [7]* ) 
+        if [ $all_complete = true ]; then
+          generate_fstab
+          arch-chroot /mnt systemctl enable NetworkManager
+          echo "Installation complete, run reboot and boot into your install."
+          cd ../ || exit
+          break
+        else
+          echo "Please complete the rest of the setup before continuing."
+        fi
         ;;
       * ) echo "Select appropriate option";;
     esac
@@ -158,8 +168,7 @@ manual_setup() {
 }
 
 # need to look into further, as proper way of setting up timezone requires a symlink to /usr/share/zoneinfo/* file into /etc/timezone, followed by hwclock --systohc command
-set_timezone() {
-  timezones=$(timedatectl list-timezones)
+setup_timezone() {
   current_timezone=$(timedatectl | grep "Time zone" | awk -F ':' '{print $2}' | awk '{print $1}')
 
   echo "Timezone setting..."
@@ -177,14 +186,20 @@ set_timezone() {
     if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
       echo "Listing timezone options"
       echo "Use Up / Down arrows to scroll, press 'q' to exit"
-      $timezones | less
+      timedatectl list-timezones | less
     fi
 
     read -pr "Enter the desired timezone (case sensitive): " selected_timezone
-    in_list=$($timezones | grep -Fxq "$selected_timezone" && echo 1 || echo 0)
+    in_list=$(timedatectl list-timezones | grep -Fxq "$selected_timezone" && echo 1 || echo 0)
     if [ "$in_list" -eq 1 ]; then
       echo "Valid timezone selected"
-      timedatectl set-timezone "$selected_timezone"
+      arch-chroot /mnt timedatectl set-timezone "$selected_timezone"
+    fi
+
+    current_timezone=$(timedatectl | grep "Time zone" | awk -F ':' '{print $2}' | awk '{print $1}')
+    read -pr "Is the current timezone '$current_timezone' correct? (y/N): " answer
+    if [ "$answer" = "Y" ] || [ "$answer" = "y" ]; then
+      break
     fi
   done
 }
@@ -214,15 +229,21 @@ setup_keymap() {
     in_list=$(localectl list-keymaps | grep -Fxq "$selected_keymap" && echo 1 || echo 0)
     if [ "$in_list" -eq 1 ]; then
       echo "Valid keymap selected"
-      echo "KEYMAP=$selected_keymap" > /etc/vconsole.conf
-      localectl set-keymap "$selected_keymap"
+      echo "KEYMAP=$selected_keymap" > /mnt/etc/vconsole.conf
+      arch-chroot /mnt localectl set-keymap "$selected_keymap"
     else
       echo "Invalid keymap entered, try again"
+    fi
+
+    current_keymap=$(localectl | grep "VC Keymap" | awk -F ': ' '{print $2}')
+    read -pr "Is the current keymap '$current_keymap' correct? (y/N): " answer
+    if [ "$answer" = "Y" ] || [ "$answer" = "y" ]; then
+      return
     fi
   done
 }
 
-# requires chroot into arch install first
+# requires arch-chroot into arch install first
 setup_locale() {
   current_locale=$(localectl | grep "System Locale" | awk -F ': ' '{print $2}')
 
@@ -230,10 +251,9 @@ setup_locale() {
   echo
 
   read -pr "Is the current locale '$current_locale' correct? (y/N): " answer
-  case $answer in
-    [Yy]* ) return ;;
-    * ) echo "Current locale not correct, listing valid options";;
-  esac
+  if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
+    return
+  fi
 
   while true; do
     read -pr "Do you want to see the list of locales? (y/N): " answer
@@ -243,16 +263,22 @@ setup_locale() {
       localectl list-locales | less
     fi
 
-    read -pr "Enter the desired keymap (case sensitive): " selected_locale
+    read -pr "Enter the desired locale (case sensitive): " selected_locale
     in_list=$(localectl list-locales | grep -Fxq "$selected_locale" && echo 1 || echo 0)
     if [ "$in_list" -eq 1 ]; then
       echo "Valid locale selected"
-      sed --in-place "s/#$selected_locale/$selected_locale/g" /etc/locale.gen
-      locale-gen
-      echo "LANG=$selected_locale" > /etc/locale.conf
-      localectl set-locale "$selected_locale"
+      sed -i "s/#$selected_locale/$selected_locale/g" /mnt/etc/locale.gen
+      arch-chroot /mnt locale-gen
+      echo "LANG=$selected_locale" > /mnt/etc/locale.conf
+      arch-chroot /mnt localectl set-locale "$selected_locale"
     else
       echo "Invalid locale entered, try again"
+    fi
+
+    current_locale=$(localectl | grep "System Locale" | awk -F ': ' '{print $2}')
+    read -pr "Is the current locale '$current_locale' correct? (y/N): " answer
+    if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
+      return
     fi
   done
 }
@@ -341,27 +367,28 @@ setup_disk_formatting() {
   done
 
   echo "Mounting partitions"
-  # mounting formatted drives
-  formatted_partitions="$(lsblk -o +FSTYPE,PATH -r -i -n)"
+  lsblk
 
   # 6 = type, 8 = fstype, 9 = path
-  for partition in $formatted_partitions; do
+  while IFS= read -r partition; do
     itemtype=$(echo "$partition" | awk -F '[ ]' '{print $6}')
     fstype=$(echo "$partition" | awk -F '[ ]' '{print $8}')
     path=$(echo "$partition" | awk -F '[ ]' '{print $9}')
 
     # will assume any vfat partitions are meant for the bootloader
     if [ "$itemtype" = 'part' ] || [ "$itemtype" = 'crypt' ]; then
-      if [ "$fstype" = 'vfat' ] || [ "$fstype" = 'ext4' ] || [ "$fstype" = 'btrfs' ]; then
+      if [ "$fstype" = 'ext4' ] || [ "$fstype" = 'btrfs' ]; then
         mount "$path" /mnt
       elif [ "$fstype" = 'vfat' ]; then
-        mkdir /mnt/boot
+        mkdir -p /mnt/boot
         mount "$path" /mnt/boot
       elif [ "$fstype" = 'swap' ]; then
         swapon "$path" /mnt
+      elif [ "$fstype" = 'crypto_LUKS' ]; then
+        echo "LUKS not supported yet"
       fi
     fi
-  done
+  done <<< "$(lsblk -r -i -n -o +FSTYPE,PATH)"
 }
 
 configure_pacman() {
@@ -372,30 +399,30 @@ configure_pacman() {
 
   # first, adjust parallel downloads to make full use of devices thread count
   # should speed up download speed, assuming internet is also fast
-  sed --in-place "s/ParallelDownloads*/ParallelDownloads = $thread_count/g" /etc/pacman.conf
-  sed --in-place "s/#CheckSpace/CheckSpace/g" /etc/pacman.conf
-  sed --in-place "s/#DownloadUser = alpm/DownloadUser = alpm/g" /etc/pacman.conf
-  sed --in-place "s/#VerbosePkgLists/VerbosePkgLists/g" /etc/pacman.conf
-  sed --in-place "s/#Color/Color/g" /etc/pacman.conf
-  sed "/Color/a ILoveCandy" /etc/pacman.conf
+  sed -i "s/^#*ParallelDownloads = .*/ParallelDownloads = $thread_count/" /mnt/etc/pacman.conf
+  sed -i "s/#CheckSpace/CheckSpace/g" /mnt/etc/pacman.conf
+  sed -i "s/#DownloadUser = alpm/DownloadUser = alpm/g" /mnt/etc/pacman.conf
+  sed -i "s/#VerbosePkgLists/VerbosePkgLists/g" /mnt/etc/pacman.conf
+  sed -i "s/#Color/Color/g" /mnt/etc/pacman.conf
+  sed -i "/Color/a ILoveCandy" /mnt/etc/pacman.conf
 }
 
 # User Input Required
-# requires chroot into arch install first
+# requires arch-chroot into arch install first
 setup_package_configs() {
   # pacstrapping necessary packages to install
   echo "Package installation and config setup"
 
   read -pr "Do you want to enable AUR packages? (Y/n): " answer
-  if [ "$answer" = "N" ] || [ "$answer" = "n" ]; then
-    sed --in-place 's/#[multilib]\n#Include = /etc/pacman.conf/[multilib]\nInclude = /mnt/etc/pacman.conf/g'
+  if [ "$answer" != "N" ] && [ "$answer" != "n" ]; then
+    sed -i 's/^#\[multilib\]/[multilib]/; s|^#Include = /etc/pacman\.conf|Include = /etc/pacman.conf|' /mnt/etc/pacman.conf
 
     # my chosen AUR helper is Paru, but can be changed post install
+    cd /tmp || exit
     git clone https://aur.archlinux.org/paru.git
     cd paru || exit
     makepkg -si
-    cd ../
-    rm -rf paru
+    cd - || exit
   fi
 }
 
@@ -408,37 +435,38 @@ setup_root() {
 }
 
 # User Input Required
-# requires chroot into arch install first
+# requires arch-chroot into arch install first
 setup_hostname() {
   while true; do
     read -pr "Enter a system hostname: " hostname
 
     read -pr "Are you happy with the hostname $hostname? (y/N) " answer
     if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
-      echo "$hostname" > /etc/hostname
+      echo "$hostname" > /mnt/etc/hostname
+      break
     fi
   done
 }
 
 # User Input Required
-# requires chroot into arch install first
+# requires arch-chroot into arch install first
 setup_user_details() {
   # setup root and local username / hostname and password
   # also grant user root permissions
   # will set shell to Zsh by default, although that can be changed post install
 
   echo "Setting Sudoers details"
-  echo "Be very cafeful when modifying this file" 
+  echo "Be very careful when modifying this file" 
   echo "Look for the line that contains '%wheel ALL=(ALL:ALL) ALL' and remove the '#' at the front."
   read -pr "Use Vim or Nano to edit this file? (1: Nano (default) | 2: Vim)" answer
-  if [ "$answer" -eq 2 ]; then
-    visudo
+  if [ "$answer" = "2" ]; then
+    arch-chroot /mnt visudo
   else
-    EDITOR=nano visudo
+    EDITOR=nano arch-chroot /mnt visudo
   fi
 
   echo "Setting root user password"
-  passwd
+  arch-chroot /mnt passwd
 
   while true; do
     echo "Setting username and password"
@@ -447,28 +475,25 @@ setup_user_details() {
 
     read -pr "Are you happy with the username $username? (y/N) " answer
     if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
-      useradd -m -G wheel -s /bin/zsh "$username"
+      arch-chroot /mnt useradd -m -G wheel -s /usr/bin/zsh "$username"
 
-      while true; do
-        read -pr "Do you want to set a password? (y/N) " answer
-        if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
-          echo "No password set for user: $username"
-          break
-        else
-          passwd "$username"
-        fi
-      done
+      read -pr "Do you want to set a password? (y/N) " answer
+      if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
+        arch-chroot /mnt passwd "$username"
+      else
+        echo "No password set for user: $username"
+      fi
+
+      break
     fi
   done
 }
 
 # User Input Required
-# requires chroot into arch install first
+# requires arch-chroot into arch install first
 setup_internet() {
   # Not needed for devices connected to Ethernet
   nmtui
-
-  systemctl enable NetworkManager
 }
 
 # wip
