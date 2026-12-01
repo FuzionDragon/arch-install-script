@@ -65,8 +65,9 @@ auto_setup() {
   arch-chroot /mnt localectl set-locale LANG=en_GB.utf-8
   arch-chroot /mnt timedatectl set-timezone Etc/GMT
   generate_fstab
+  setup_bootloader
 
-#  arch-chroot /mnt systemctl enable NetworkManager
+  arch-chroot /mnt systemctl enable NetworkManager
 }
 
 manual_setup() {
@@ -127,13 +128,13 @@ manual_setup() {
     echo "System Setup Options:"
     echo "1) Locale [$locale_setup]"
     echo "2) Keymap [$keymap_setup]"
-    echo "4) Hostname [$hostname_setup]"
-    echo "5) User Details [$user_details_setup]"
-    echo "6) Timezone [$timezone_setup]"
+    echo "3) Hostname [$hostname_setup]"
+    echo "4) User Details [$user_details_setup]"
+    echo "5) Timezone [$timezone_setup]"
     if [ $all_complete = true ]; then
-      echo "7) Finish Installation" 
+      echo "6) Finish Installation" 
     else
-      echo "7) Finish Installation [Not Available]" 
+      echo "6) Finish Installation [Not Available]" 
     fi
 
     read -p "Choose an option (Control + c if you want to exit installer): " -r selection
@@ -146,7 +147,8 @@ manual_setup() {
       [6]* ) 
         if [ $all_complete = true ]; then
           generate_fstab
-#          arch-chroot /mnt systemctl enable NetworkManager
+          setup_bootloader
+          arch-chroot /mnt systemctl enable NetworkManager
           echo "Installation complete, run reboot and boot into your install."
           cd ../ || exit
           break
@@ -293,7 +295,7 @@ setup_disk_formatting() {
     echo "- The rest of the space can just be used for Linux partition space, you can split it however you want if data separation / organisation is needed."
     echo "Make sure to remember selecting 'Write' before quitting out of cfdisk."
 
-    in_list=$(lsblk -r -d | awk '{print $1}' | grep -Fxq "$selected_disk" && echo 1 || echo 0)
+    in_list=$(lsblk -rd | awk '{print $1}' | grep -Fxq "$selected_disk" && echo 1 || echo 0)
     if [ "$in_list" -eq 1 ]; then
       echo "Valid disk selected"
       echo "Opening cfdisk..."
@@ -312,15 +314,51 @@ setup_disk_formatting() {
     fi
   done
 
-  echo "Listing disk partitions"
-  lsblk
 
-  # normal formatting
   while true; do
-    read -p "Enter the partition you want to mount, indicated by the type 'part' (case sensitive): " -r selected_disk
-    in_list=$(lsblk -r | awk '{print $1}' | grep -Fxq "$selected_disk" && echo 1 || echo 0)
+    read -p "Do you want to encrypt any partitions? (y/N)" -r answer
+    if [ "$answer" != "y" ] && [ "$answer" != "Y" ]; then
+      break
+    fi
+
+    lsblk -o +FSTYPE
+    read -p "Enter the partition you want to encrypt, indicated by the type 'part' (case sensitive): " -r selected_partition
+    in_list=$(lsblk -r | awk '{print $1}' | grep -Fxq "$selected_partition" && echo 1 || echo 0)
 
     if [ "$in_list" -eq 1 ]; then
+      echo "Ready to encrypt partition '$selected_partition'.."
+      read -p "Are you sure you want to encrypt this partition? (y/N): " -r response
+
+      if [ "$response" != "y" ] && [ "$response" != "Y" ]; then
+        continue
+      fi
+
+      echo "Encrypting partition..."
+      cryptsetup luksFormat "/dev/$selected_partition"
+
+      counter=0
+      while true; do
+        read -p "This encrypted partition requires a mapper name, enter a name: " -r mapper_name
+        read -p "Are you happy with the mapper name $mapper_name? (y/N)" -r answer2
+        if [ "$answer2" = "y" ] || [ "$answer2" = "Y" ]; then
+          cryptsetup open "/dev/$selected_partition" "$mapper_name"
+          break
+        elif [ "$counter" -ge 3 ]; then
+          break
+        else
+          counter=$((counter + 1))
+        fi
+      done
+    fi
+  done
+
+  # partition mounting
+  while true; do
+    read -p "Enter the partition you want to mount, indicated by the type 'part' (case sensitive): " -r selected_part
+    in_list=$(lsblk -r | awk '{print $1}' | grep -Fxq "$selected_part" && echo 1 || echo 0)
+
+    if [ "$in_list" -eq 1 ]; then
+      path=$(lsblk -rino +FSTYPE,PATH | awk -F '[ ]' -vn="$selected_part" '$1 == n { print $9; exit }')
       echo "Valid partition selected"
 
       while true; do
@@ -332,12 +370,13 @@ setup_disk_formatting() {
         echo "4) Fat32"
         echo
 
+        # need to make it more advanced in the future
         read -p "Which file system do you want to format this partition into? " -r answer
         case $answer in
-          [1]* ) mkfs.ext4 "/dev/$selected_disk"; break;;
-          [2]* ) mkfs.btrfs "/dev/$selected_disk"; break;;
-          [3]* ) mkswap "/dev/$selected_disk"; break;;
-          [4]* ) mkfs.fat -F 32 "/dev/$selected_disk"; break;;
+          [1]* ) mkfs.ext4 "$path"; break;;
+          [2]* ) mkfs.btrfs "$path"; break;;
+          [3]* ) mkswap "$path"; break;;
+          [4]* ) mkfs.fat -F 32 "$path"; break;;
           * ) echo "Invalid format, try again";;
         esac
       done
@@ -361,25 +400,75 @@ setup_disk_formatting() {
   echo "Mounting partitions"
   lsblk
 
+  # root selection
+  count=0
+  root=""
+  while true; do
+    read -p "Enter the partition you want to be mounted to root, indicated by the type 'part' (case sensitive): " -r selected_part
+    in_list=$(lsblk -r | awk '{print $1}' | grep -Fxq "$selected_part" && echo 1 || echo 0)
+    if [ "$in_list" -eq 1 ]; then
+      partition=$(lsblk -rino +FSTYPE,PATH | awk -F '[ ]' -vn="$selected_part" '$1 == n { print; exit }')
+      path=$(echo "$partition" | awk -F '[ ]' '{print $9}')
+      itemtype=$(echo "$partition" | awk -F '[ ]' '{print $6}')
+
+
+      if [ -z "$path" ] || { [ "$itemtype" != 'part' ] && [ "$itemtype" != 'crypt' ]; }; then
+        echo "Selected partition invalid or path not found, try again"
+        count=$((count+1))
+      else
+        read -p "Do you want to mount onto root the partition '$selected_part'? (y/N): " -r response2
+        if [ "$response2" = "y" ] || [ "$response2" = "Y" ]; then
+          mount "$path" /mnt
+          root="$path"
+          break
+        elif [ "$count" -ge 3 ]; then
+          mount "$path" /mnt
+          root="$path"
+          break
+        else
+          count=$((count+1))
+        fi
+      fi
+    else
+      echo "Entered partition not recognised, try again"
+    fi
+  done
+
+  readarray -t partitions <<< "$(lsblk -rino +FSTYPE,PATH)"
   # 6 = type, 8 = fstype, 9 = path
-  while IFS= read -r partition; do
+  for partition in "${partitions[@]}"; do
     itemtype=$(echo "$partition" | awk -F '[ ]' '{print $6}')
     fstype=$(echo "$partition" | awk -F '[ ]' '{print $8}')
     path=$(echo "$partition" | awk -F '[ ]' '{print $9}')
 
+    if [ "$path" = "$root" ]; then
+      continue
+    fi
+
     # will assume any vfat partitions are meant for the bootloader
     if [ "$itemtype" = 'part' ] || [ "$itemtype" = 'crypt' ]; then
       if [ "$fstype" = 'ext4' ] || [ "$fstype" = 'btrfs' ]; then
-        mount "$path" /mnt
+        count=0
+        while true; do
+          read -p "Linux filesystem partition found, enter a unique partition name: " -r partition_name
+          read -p "Is the partition name '$partition_name' correct (y/N)? " -r response3
+          if [ "$response3" = "y" ] || [ "$response3" = "Y" ]; then
+            mount --mkdir "$path" /mnt/"$partition_name"
+            break
+          elif [ "$count" -ge 3 ]; then
+            mount --mkdir "$path" /mnt/"$partition_name"
+            break
+          else
+            count=$((count+1))
+          fi
+        done
       elif [ "$fstype" = 'vfat' ]; then
         mount --mkdir "$path" /mnt/boot
       elif [ "$fstype" = 'swap' ]; then
-        swapon "$path" /mnt
-      elif [ "$fstype" = 'crypto_LUKS' ]; then
-        echo "LUKS not supported yet"
+        swapon "$path"
       fi
     fi
-  done <<< "$(lsblk -r -i -n -o +FSTYPE,PATH)"
+  done
 }
 
 configure_pacman() {
@@ -403,7 +492,7 @@ generate_fstab() {
 }
 
 setup_root() {
-  pacstrap /mnt base base-devel linux linux-firmware git lvm2 vim nvim nano cryptsetup networkmanager zsh efibootmgr
+  pacstrap /mnt base base-devel linux linux-firmware git lvm2 vim nvim nano cryptsetup networkmanager zsh efibootmgr grub
 }
 
 # User Input Required
@@ -468,9 +557,56 @@ setup_internet() {
   nmtui
 }
 
-# wip
+# User Input Required
+# requires arch-chroot into arch install first
+#
+# currently only works for non encrypted partitions, this will be added later
 setup_bootloader() {
-  echo test
+  boot_partition="$(findmnt -no SOURCE /mnt/boot)"
+  if [ -z "$boot_partition" ]; then
+    echo "No partition mounted on /mnt/boot" 
+    return 1 
+  fi
+
+  encrypted_partitions="$(lsblk -rino +FSTYPE,PATH | grep -F 'crypt')"
+  has_encrypted_partition=false
+
+  arch-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot "$boot_partition" || {
+    echo "Error when running grub-install"
+    return 1
+  }
+
+  while IFS= read -r partition; do
+    name=$(echo "$partition" | awk -F '[ ]' '{print $1}')
+    itemtype=$(echo "$partition" | awk -F '[ ]' '{print $6}')
+    mapper_path=$(echo "$partition" | awk -F '[ ]' '{print $9}')
+
+    if [ "$itemtype" = "crypt" ]; then
+      device_path="$(cryptsetup status "$mapper_path" | grep "device" | awk '{print $2}')"
+      device_entry="$(echo "$encrypted_partitions" | grep -F "$device_path")"
+
+      if [ -z "$device_entry" ] || [ -z "$device_path" ]; then
+        continue
+      fi
+
+      if [ "$(echo "$device_entry" | awk -F '[ ]' '{print $8}')" = "crypto_LUKS" ]; then
+        device_blkid="$(blkid -o value -s UUID "$device_path")"
+        mapper_blkid="$(blkid -o value -s UUID "$mapper_path")"
+
+        sed -i "s/GRUB\_CMDLINE\_LINUX\_DEFAULT=.*/GRUB\_CMDLINE\_LINUX\_DEFAULT=\"loglevel=3 quiet cryptdevice=UUID=$device_blkid:$name root=UUID=$mapper_blkid\"/" /mnt/etc/default/grub
+
+        has_encrypted_partition=true
+      fi
+    fi
+  done <<< "$encrypted_partitions"
+
+  if [ $has_encrypted_partition = true ]; then
+    sed -i "s/HOOKS=(.*/HOOKS=(base udev autodetect microcode modconf kms keyboard keymap consolefont block encrypt lvm2 filesystems fsck)/" /mnt/etc/mkinitcpio.conf
+
+    arch-chroot /mnt mkinitcpio -P
+  fi
+
+  arch-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg
 }
 
 # Entrypoint
