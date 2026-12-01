@@ -5,7 +5,7 @@
 #
 # You are currently running a Bash install script for Arch Linux.
 #
-# Ensure this script used on either a VM or a fresh install of Arch Linux before you decide to use it.
+# Ensure this script is run on either a VM or a fresh install of Arch Linux before you decide to use it.
 #
 # The decisions made for this script are primarily for an opinionated installation and configuration of a single boot Arch Linux install.
 #
@@ -61,9 +61,11 @@ auto_setup() {
   # system configuration
   echo "TwoFace" > /mnt/etc/hostname
   setup_user_details
-  arch-chroot /mnt localectl set-keymap uk
-  arch-chroot /mnt localectl set-locale LANG=en_GB.utf-8
-  arch-chroot /mnt timedatectl set-timezone Etc/GMT
+  echo "KEYMAP=uk" > /mnt/etc/vconsole.conf
+  sed -i "s/#en_GB.UTF-8/en_GB.UTF-8/" /mnt/etc/locale.gen
+  arch-chroot /mnt locale-gen
+  echo "LANG=en_GB.UTF-8" > /mnt/etc/locale.conf
+  arch-chroot /mnt ln -sf /usr/share/zoneinfo/Etc/GMT /etc/localtime
   generate_fstab
   setup_bootloader
 
@@ -150,7 +152,6 @@ manual_setup() {
           setup_bootloader
           arch-chroot /mnt systemctl enable NetworkManager
           echo "Installation complete, run reboot and boot into your install."
-          cd ../ || exit
           break
         else
           echo "Please complete the rest of the setup before continuing."
@@ -170,6 +171,7 @@ setup_timezone() {
 
   read -p "Is the current timezone '$current_timezone' correct? (y/N): " -r answer
   if [ "$answer" = "Y" ] || [ "$answer" = "y" ]; then
+    arch-chroot /mnt ln -sf "/usr/share/zoneinfo/$current_timezone" /etc/localtime
     return
   else
     echo "Current timezone not correct, listing valid options"
@@ -187,7 +189,7 @@ setup_timezone() {
     in_list=$(timedatectl list-timezones | grep -Fxq "$selected_timezone" && echo 1 || echo 0)
     if [ "$in_list" -eq 1 ]; then
       echo "Valid timezone selected"
-      arch-chroot /mnt timedatectl set-timezone "$selected_timezone"
+      arch-chroot /mnt ln -sf "/usr/share/zoneinfo/$selected_timezone" /etc/localtime
     fi
 
     current_timezone=$(timedatectl | grep "Time zone" | awk -F ':' '{print $2}' | awk '{print $1}')
@@ -206,6 +208,7 @@ setup_keymap() {
 
   read -p "Is the current keymap '$current_keymap' correct? (y/N): " -r answer
   if [ "$answer" = "Y" ] || [ "$answer" = "y" ]; then
+    echo "KEYMAP=$current_keymap" > /mnt/etc/vconsole.conf
     return
   else
     echo "Current keymap not correct, listing valid options"
@@ -224,7 +227,6 @@ setup_keymap() {
     if [ "$in_list" -eq 1 ]; then
       echo "Valid keymap selected"
       echo "KEYMAP=$selected_keymap" > /mnt/etc/vconsole.conf
-      arch-chroot /mnt localectl set-keymap "$selected_keymap"
     else
       echo "Invalid keymap entered, try again"
     fi
@@ -246,6 +248,10 @@ setup_locale() {
 
   read -p "Is the current locale '$current_locale' correct? (y/N): " -r answer
   if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
+    locale=$(echo "$current_locale" | awk -F '=' '{print $2}')
+    sed -i "s/#$locale/$locale/" /mnt/etc/locale.gen
+    arch-chroot /mnt locale-gen
+    echo "$current_locale" > /mnt/etc/locale.conf
     return
   fi
 
@@ -264,7 +270,6 @@ setup_locale() {
       sed -i "s/#$selected_locale/$selected_locale/g" /mnt/etc/locale.gen
       arch-chroot /mnt locale-gen
       echo "LANG=$selected_locale" > /mnt/etc/locale.conf
-      arch-chroot /mnt localectl set-locale "$selected_locale"
     else
       echo "Invalid locale entered, try again"
     fi
@@ -316,7 +321,7 @@ setup_disk_formatting() {
 
 
   while true; do
-    read -p "Do you want to encrypt any partitions? (y/N)" -r answer
+    read -p "Do you want to encrypt any partitions? (y/N): " -r answer
     if [ "$answer" != "y" ] && [ "$answer" != "Y" ]; then
       break
     fi
@@ -339,7 +344,7 @@ setup_disk_formatting() {
       counter=0
       while true; do
         read -p "This encrypted partition requires a mapper name, enter a name: " -r mapper_name
-        read -p "Are you happy with the mapper name $mapper_name? (y/N)" -r answer2
+        read -p "Are you happy with the mapper name $mapper_name? (y/N): " -r answer2
         if [ "$answer2" = "y" ] || [ "$answer2" = "Y" ]; then
           cryptsetup open "/dev/$selected_partition" "$mapper_name"
           break
