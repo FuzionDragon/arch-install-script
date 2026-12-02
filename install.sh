@@ -1,4 +1,6 @@
 #!/usr/bin/bash
+set -u
+trap 'echo "Interrupted - verify disk state"' INT TERM
 
 #
 # Arch Linux Installation
@@ -22,6 +24,8 @@
 #
 
 main() {
+  [ "$EUID" -eq 0 ] || { echo "Run as root (archiso)"; return 1; }
+
   echo "You are currently running a Bash install script for Arch Linux."
   echo "Ensure this system is either a VM or a fresh install of Arch Linux before you decide to use it."
   echo "The decisions made for this script are primarily for an opinionated installation and configuration of a single boot Arch Linux install."
@@ -50,24 +54,25 @@ main() {
 #
 auto_setup() {
   # pre root setup
-  setup_disk_formatting
-  setup_internet
+  setup_disk_formatting || return 1
+  setup_internet || return 1
 
-  setup_root
+  setup_root || return 1
 
   # everything after this is ran into arch-chroot
-  configure_pacman
+  configure_pacman || return 1
 
   # system configuration
-  echo "TwoFace" > /mnt/etc/hostname
-  setup_user_details
-  echo "KEYMAP=uk" > /mnt/etc/vconsole.conf
-  sed -i "s/#en_GB.UTF-8/en_GB.UTF-8/" /mnt/etc/locale.gen
-  arch-chroot /mnt locale-gen
-  echo "LANG=en_GB.UTF-8" > /mnt/etc/locale.conf
-  arch-chroot /mnt ln -sf /usr/share/zoneinfo/Etc/GMT /etc/localtime
-  generate_fstab
-  setup_bootloader
+  echo "TwoFace" > /mnt/etc/hostname || { echo "failed to pipe hostname into file"; return 1; }
+  setup_user_details || { echo "setup user details failed"; return 1; }
+  echo "KEYMAP=uk" > /mnt/etc/vconsole.conf || { echo "failed to pipe keymap into file"; return 1; }
+  sed -i "s/#en_GB.UTF-8/en_GB.UTF-8/" /mnt/etc/locale.gen || { echo "failed to modify locale.gen file"; return 1; }
+  arch-chroot /mnt locale-gen || return 1
+  echo "LANG=en_GB.UTF-8" > /mnt/etc/locale.conf || { echo "failed to pipe locale into file"; return 1; }
+  arch-chroot /mnt ln -sf /usr/share/zoneinfo/Etc/GMT /etc/localtime || return 1
+  arch-chroot /mnt hwclock --systohc || { echo "failed to symlink localetime"; return 1; }
+  generate_fstab || return 1
+  setup_bootloader || return 1
 
   arch-chroot /mnt systemctl enable NetworkManager
 }
@@ -97,14 +102,14 @@ manual_setup() {
       echo "3) Proceed to system configuration [Not Available]" 
     fi
 
-    read -p "Choose an option (Control + c if you want to exit installer): " -r selection
+    read -p "Choose an option (Control + c if you want to exit installer): " -r selection || { echo "input closed"; return 1; }
     case $selection in
       [1]* ) setup_disk_formatting && disk_formatted="/";;
       [2]* ) setup_internet && internet_setup="/";;
       [3]* ) 
           if [ $all_complete = true ]; then
-            setup_root
-            configure_pacman
+            setup_root || return 1
+            configure_pacman || return 1
             break
           else 
             echo "Please complete the rest of the setup before continuing."
@@ -139,7 +144,7 @@ manual_setup() {
       echo "6) Finish Installation [Not Available]" 
     fi
 
-    read -p "Choose an option (Control + c if you want to exit installer): " -r selection
+    read -p "Choose an option (Control + c if you want to exit installer): " -r selection || { echo "input closed"; return 1; }
     case $selection in
       [1]* ) setup_locale && locale_setup="/";;
       [2]* ) setup_keymap && keymap_setup="/";;
@@ -148,8 +153,8 @@ manual_setup() {
       [5]* ) setup_timezone && timezone_setup="/";;
       [6]* ) 
         if [ $all_complete = true ]; then
-          generate_fstab
-          setup_bootloader
+          generate_fstab || return 1
+          setup_bootloader || return 1
           arch-chroot /mnt systemctl enable NetworkManager
           echo "Installation complete, run reboot and boot into your install."
           break
@@ -171,14 +176,15 @@ setup_timezone() {
 
   read -p "Is the current timezone '$current_timezone' correct? (y/N): " -r answer
   if [ "$answer" = "Y" ] || [ "$answer" = "y" ]; then
-    arch-chroot /mnt ln -sf "/usr/share/zoneinfo/$current_timezone" /etc/localtime
+    arch-chroot /mnt ln -sf "/usr/share/zoneinfo/$current_timezone" /etc/localtime || { echo "failed to symlink localetime"; return 1; }
+    arch-chroot /mnt hwclock --systohc || { echo "failed to symlink localetime"; return 1; }
     return
   else
     echo "Current timezone not correct, listing valid options"
   fi
 
   while true; do
-    read -p "Do you want to see the list of timezones? (y/N): " -r answer
+    read -p "Do you want to see the list of timezones? (y/N): " -r answer || { echo "Input closed"; return 1; }
     if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
       echo "Listing timezone options"
       echo "Use Up / Down arrows to scroll, press 'q' to exit"
@@ -190,6 +196,7 @@ setup_timezone() {
     if [ "$in_list" -eq 1 ]; then
       echo "Valid timezone selected"
       arch-chroot /mnt ln -sf "/usr/share/zoneinfo/$selected_timezone" /etc/localtime
+      arch-chroot /mnt hwclock --systohc || { echo "failed to symlink localetime"; return 1; }
     fi
 
     current_timezone=$(timedatectl | grep "Time zone" | awk -F ':' '{print $2}' | awk '{print $1}')
@@ -208,7 +215,7 @@ setup_keymap() {
 
   read -p "Is the current keymap '$current_keymap' correct? (y/N): " -r answer
   if [ "$answer" = "Y" ] || [ "$answer" = "y" ]; then
-    echo "KEYMAP=$current_keymap" > /mnt/etc/vconsole.conf
+    echo "KEYMAP=$current_keymap" > /mnt/etc/vconsole.conf || { echo "failed to pipe keymap into file"; return 1; }
     return
   else
     echo "Current keymap not correct, listing valid options"
@@ -226,7 +233,7 @@ setup_keymap() {
     in_list=$(localectl list-keymaps | grep -Fxq "$selected_keymap" && echo 1 || echo 0)
     if [ "$in_list" -eq 1 ]; then
       echo "Valid keymap selected"
-      echo "KEYMAP=$selected_keymap" > /mnt/etc/vconsole.conf
+      echo "KEYMAP=$selected_keymap" > /mnt/etc/vconsole.conf || { echo "failed to pipe keymap into file"; return 1; }
     else
       echo "Invalid keymap entered, try again"
     fi
@@ -249,9 +256,9 @@ setup_locale() {
   read -p "Is the current locale '$current_locale' correct? (y/N): " -r answer
   if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
     locale=$(echo "$current_locale" | awk -F '=' '{print $2}')
-    sed -i "s/#$locale/$locale/" /mnt/etc/locale.gen
+    sed -i "s/#$locale/$locale/" /mnt/etc/locale.gen || { echo "failed to modify locale.gen file"; return 1; }
     arch-chroot /mnt locale-gen
-    echo "$current_locale" > /mnt/etc/locale.conf
+    echo "$current_locale" > /mnt/etc/locale.conf || { echo "failed to pipe locale into file"; return 1; }
     return
   fi
 
@@ -267,9 +274,9 @@ setup_locale() {
     in_list=$(localectl list-locales | grep -Fxq "$selected_locale" && echo 1 || echo 0)
     if [ "$in_list" -eq 1 ]; then
       echo "Valid locale selected"
-      sed -i "s/#$selected_locale/$selected_locale/g" /mnt/etc/locale.gen
+      sed -i "s/#$selected_locale/$selected_locale/g" /mnt/etc/locale.gen || { echo "failed to modify locale.gen file"; return 1; }
       arch-chroot /mnt locale-gen
-      echo "LANG=$selected_locale" > /mnt/etc/locale.conf
+      echo "LANG=$selected_locale" > /mnt/etc/locale.conf || { echo "failed to pipe locale into file"; return 1; }
     else
       echo "Invalid locale entered, try again"
     fi
@@ -292,7 +299,7 @@ setup_disk_formatting() {
   
   # partitioning
   while true; do
-    read -p "Enter the disk you want to partition (case sensitive): " -r selected_disk
+    read -p "Enter the disk you want to partition (case sensitive): " -r selected_disk || { echo "input closed"; return 1; }
     echo "This step may be manual and daunting, but should be straight forward when you understand cfdisk and the general partition layout of a disk."
     echo "A layout example looks like this:"
     echo "- 1GB/1G EFI System Partition for bootloader."
@@ -331,60 +338,74 @@ setup_disk_formatting() {
     in_list=$(lsblk -r | awk '{print $1}' | grep -Fxq "$selected_partition" && echo 1 || echo 0)
 
     if [ "$in_list" -eq 1 ]; then
-      echo "Ready to encrypt partition '$selected_partition'.."
-      read -p "Are you sure you want to encrypt this partition? (y/N): " -r response
+      partition=$(lsblk -rino +FSTYPE,PATH | awk -F '[ ]' -vn="$selected_partition" '$1 == n { print; exit }')
+      path=$(echo "$partition" | awk -F '[ ]' '{print $9}')
+      itemtype=$(echo "$partition" | awk -F '[ ]' '{print $6}')
 
-      if [ "$response" != "y" ] && [ "$response" != "Y" ]; then
-        continue
+      if [ -z "$path" ] || { [ "$itemtype" != 'part' ] && [ "$itemtype" != 'crypt' ]; }; then
+        echo "Selected partition invalid or not found"
+      else
+        echo "Ready to encrypt partition '$selected_partition'.."
+        read -p "Are you sure you want to encrypt this partition? (y/N): " -r response
+
+        if [ "$response" != "y" ] && [ "$response" != "Y" ]; then
+          continue
+        fi
+
+        echo "Encrypting partition..."
+        cryptsetup luksFormat "/dev/$selected_partition" || { echo "unable to format partition $selected_partition into LUKS encrypted partition"; return 1; }
+
+        counter=0
+        while true; do
+          read -p "This encrypted partition requires a mapper name, enter a name: " -r mapper_name || { echo "input closed"; return 1; }
+          read -p "Are you happy with the mapper name $mapper_name? (y/N): " -r answer2 || { echo "input closed"; return 1; }
+          if [ "$answer2" = "y" ] || [ "$answer2" = "Y" ]; then
+            cryptsetup open "/dev/$selected_partition" "$mapper_name" || { echo "error mapping encrypted partition $selected_partition to mapping $mapper_name"; return 1; }
+            break
+          elif [ "$counter" -ge 3 ]; then
+            break
+          else
+            counter=$((counter + 1))
+          fi
+        done
       fi
 
-      echo "Encrypting partition..."
-      cryptsetup luksFormat "/dev/$selected_partition"
-
-      counter=0
-      while true; do
-        read -p "This encrypted partition requires a mapper name, enter a name: " -r mapper_name
-        read -p "Are you happy with the mapper name $mapper_name? (y/N): " -r answer2
-        if [ "$answer2" = "y" ] || [ "$answer2" = "Y" ]; then
-          cryptsetup open "/dev/$selected_partition" "$mapper_name"
-          break
-        elif [ "$counter" -ge 3 ]; then
-          break
-        else
-          counter=$((counter + 1))
-        fi
-      done
     fi
   done
 
   # partition mounting
   while true; do
-    read -p "Enter the partition you want to mount, indicated by the type 'part' (case sensitive): " -r selected_part
+    read -p "Enter the partition you want to mount, indicated by the type 'part' (case sensitive): " -r selected_part || { echo "input closed"; return 1; }
     in_list=$(lsblk -r | awk '{print $1}' | grep -Fxq "$selected_part" && echo 1 || echo 0)
 
     if [ "$in_list" -eq 1 ]; then
-      path=$(lsblk -rino +FSTYPE,PATH | awk -F '[ ]' -vn="$selected_part" '$1 == n { print $9; exit }')
-      echo "Valid partition selected"
+      partition=$(lsblk -rino +FSTYPE,PATH | awk -F '[ ]' -vn="$selected_part" '$1 == n { print; exit }')
+      path=$(echo "$partition" | awk -F '[ ]' '{print $9}')
+      itemtype=$(echo "$partition" | awk -F '[ ]' '{print $6}')
 
-      while true; do
-        echo
-        echo "File System Options:"
-        echo "1) Ext4"
-        echo "2) Btrfs"
-        echo "3) Swap Partition"
-        echo "4) Fat32"
-        echo
+      if [ -z "$path" ] || { [ "$itemtype" != 'part' ] && [ "$itemtype" != 'crypt' ]; }; then
+        echo "Selected partition invalid or not found"
+      else
+        while true; do
+          echo
+          echo "File System Options:"
+          echo "1) Ext4"
+          echo "2) Btrfs"
+          echo "3) Swap Partition"
+          echo "4) Fat32"
+          echo
 
-        # need to make it more advanced in the future
-        read -p "Which file system do you want to format this partition into? " -r answer
-        case $answer in
-          [1]* ) mkfs.ext4 "$path"; break;;
-          [2]* ) mkfs.btrfs "$path"; break;;
-          [3]* ) mkswap "$path"; break;;
-          [4]* ) mkfs.fat -F 32 "$path"; break;;
-          * ) echo "Invalid format, try again";;
-        esac
-      done
+          # need to make it more advanced in the future
+          read -p "Which file system do you want to format this partition into? " -r answer
+          case $answer in
+            [1]* ) mkfs.ext4 "$path" || { echo "unable to format partition $path into ext4"; return 1; }; break;;
+            [2]* ) mkfs.btrfs "$path" || { echo "unable to format partition $path into btrfs"; return 1; }; break;;
+            [3]* ) mkswap "$path" || { echo "unable to format partition $path into swap"; return 1; }; break;;
+            [4]* ) mkfs.fat -F 32 "$path" || { echo "unable to format partition $path into fat32"; return 1; }; break;;
+            * ) echo "Invalid format, try again";;
+          esac
+        done
+      fi
     else
       echo "Invalid disk entered, try again"
       read -p "Would you like to see all your disks and partitions again? (y/N): " -r answer
@@ -409,13 +430,12 @@ setup_disk_formatting() {
   count=0
   root=""
   while true; do
-    read -p "Enter the partition you want to be mounted to root, indicated by the type 'part' (case sensitive): " -r selected_part
+    read -p "Enter the partition you want to be mounted to root, indicated by the type 'part' (case sensitive): " -r selected_part || { echo "input closed"; return 1; }
     in_list=$(lsblk -r | awk '{print $1}' | grep -Fxq "$selected_part" && echo 1 || echo 0)
     if [ "$in_list" -eq 1 ]; then
       partition=$(lsblk -rino +FSTYPE,PATH | awk -F '[ ]' -vn="$selected_part" '$1 == n { print; exit }')
       path=$(echo "$partition" | awk -F '[ ]' '{print $9}')
       itemtype=$(echo "$partition" | awk -F '[ ]' '{print $6}')
-
 
       if [ -z "$path" ] || { [ "$itemtype" != 'part' ] && [ "$itemtype" != 'crypt' ]; }; then
         echo "Selected partition invalid or path not found, try again"
@@ -423,11 +443,11 @@ setup_disk_formatting() {
       else
         read -p "Do you want to mount onto root the partition '$selected_part'? (y/N): " -r response2
         if [ "$response2" = "y" ] || [ "$response2" = "Y" ]; then
-          mount "$path" /mnt
+          mount "$path" /mnt || { echo "Mounting failed on path $path"; return 1; }
           root="$path"
           break
         elif [ "$count" -ge 3 ]; then
-          mount "$path" /mnt
+          mount "$path" /mnt || { echo "Mounting failed on path $path"; return 1; }
           root="$path"
           break
         else
@@ -455,22 +475,30 @@ setup_disk_formatting() {
       if [ "$fstype" = 'ext4' ] || [ "$fstype" = 'btrfs' ]; then
         count=0
         while true; do
-          read -p "Linux filesystem partition found, enter a unique partition name: " -r partition_name
-          read -p "Is the partition name '$partition_name' correct (y/N)? " -r response3
+          read -p "Linux filesystem partition found, enter a unique partition name: " -r partition_name || { echo "input closed"; return 1; }
+          read -p "Is the partition name '$partition_name' correct (y/N)? " -r response3 || { echo "input closed"; return 1; }
           if [ "$response3" = "y" ] || [ "$response3" = "Y" ]; then
-            mount --mkdir "$path" /mnt/"$partition_name"
+            if [ -z "$partition_name" ] || [[ "$partition_name" == *..* ]] || [[ "$partition_name" == */* ]]; then
+              echo "invalid partition name"; continue
+            else
+              mount --mkdir "$path" /mnt/"$partition_name" || { echo "mounting failed on path $path for partition $partition"; return 1; }
+            fi
             break
           elif [ "$count" -ge 3 ]; then
-            mount --mkdir "$path" /mnt/"$partition_name"
+            if [ -z "$partition_name" ] || [[ "$partition_name" == *..* ]] || [[ "$partition_name" == */* ]]; then
+              echo "invalid partition name"
+            else
+              mount --mkdir "$path" /mnt/"$partition_name" || { echo "mounting failed on path $path for partition $partition"; return 1; }
+            fi
             break
           else
             count=$((count+1))
           fi
         done
       elif [ "$fstype" = 'vfat' ]; then
-        mount --mkdir "$path" /mnt/boot
+        mount --mkdir "$path" /mnt/boot || { echo "mounting failed on boot partition"; return 1; }
       elif [ "$fstype" = 'swap' ]; then
-        swapon "$path"
+        swapon "$path" || { echo "mounting failed on swap partition"; return 1; }
       fi
     fi
   done
@@ -493,11 +521,11 @@ configure_pacman() {
 }
 
 generate_fstab() {
-  genfstab -U /mnt > /mnt/etc/fstab
+  genfstab -U /mnt > /mnt/etc/fstab || { echo "unable to generate fstab into mounted /etc"; return 1; }
 }
 
 setup_root() {
-  pacstrap /mnt base base-devel linux linux-firmware git lvm2 vim nvim nano cryptsetup networkmanager zsh efibootmgr grub
+  pacstrap /mnt base base-devel linux linux-firmware git lvm2 vim nvim nano cryptsetup networkmanager zsh efibootmgr grub || { echo "unable to run pactrap on /mnt"; return 1; }
 }
 
 # User Input Required
@@ -508,7 +536,7 @@ setup_hostname() {
 
     read -p "Are you happy with the hostname $hostname? (y/N) " -r answer
     if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
-      echo "$hostname" > /mnt/etc/hostname
+      echo "$hostname" > /mnt/etc/hostname || { echo "failed to pipe hostname into file"; return 1; }
       break
     fi
   done
@@ -606,12 +634,12 @@ setup_bootloader() {
   done <<< "$encrypted_partitions"
 
   if [ $has_encrypted_partition = true ]; then
-    sed -i "s/HOOKS=(.*/HOOKS=(base udev autodetect microcode modconf kms keyboard keymap consolefont block encrypt lvm2 filesystems fsck)/" /mnt/etc/mkinitcpio.conf
+    sed -i "s/HOOKS=(.*/HOOKS=(base udev autodetect microcode modconf kms keyboard keymap block encrypt lvm2 filesystems fsck)/" /mnt/etc/mkinitcpio.conf
 
-    arch-chroot /mnt mkinitcpio -P
+    arch-chroot /mnt mkinitcpio -P || { echo "failed mkinitcpio"; return 1; }
   fi
 
-  arch-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg
+  arch-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg || { echo "failed to make grub config"; return 1; }
 }
 
 # Entrypoint
